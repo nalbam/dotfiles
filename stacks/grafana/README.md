@@ -18,7 +18,10 @@ lookback 구간에 남은 이전 모드의 target도 제외한다. 현재 target
 | `dashboards/agent-platform.json` | Host, Agent Studio·Memory, Node.js runtime, container resource | `agent-studio-idc` |
 | `dashboards/dgx-spark.json` | Host, GB10 GPU, ComfyUI, vLLM, network·disk I/O | `dgx-spark` |
 
-Agent Platform의 UID는 기존 대시보드 링크와 업데이트 호환성을 위해 유지한다.
+`agent-platform.json`은 아래 [메트릭 계약](#메트릭-계약)에 맞춰 Agent Studio와 Agent Memory를
+수집하는 환경에서 선택해 쓰는 템플릿이다. 대상 환경의 Prometheus에서 두 job과 `instance`를 확인한 뒤
+가져온다. 기존 대시보드 링크와 업데이트 호환성을 위해 UID를 유지한다.
+
 두 대시보드는 특정 Grafana datasource나 hostname을 기본값으로 저장하지 않는다.
 Import 후 `datasource`와 `instance`를 선택한다. 업로드 시 `GRAFANA_DATASOURCE_UID`로
 기본 Prometheus datasource를 지정할 수도 있다.
