@@ -102,7 +102,7 @@
       }
     }
   },
-  "effortLevel": "xhigh",
+  "effortLevel": "medium",
   "autoCompactWindow": 500000,
   "outputStyle": "Concise",
   "language": "korean",
