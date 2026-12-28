@@ -125,12 +125,12 @@ DOT_IDENTITY=~/.ssh/id_ed25519
 
 ```bash
 dot add llm            # 모델 서빙 스택 배포 (기본 모드: models)
-dot llm mode flash     # Qwen3.8-Flash-Next 단독 서빙으로 전환
+dot llm mode comfyui   # 모델 서빙을 멈추고 ComfyUI로 전환
 dot add monitoring     # Grafana Cloud 토큰·URL·사용자 ID를 묻고 Alloy·DCGM Exporter 기동
 dot @spark llm status  # 다른 머신에서 상태 확인
 ```
 
-운영 중인 스택은 `dot up`이 다시 배포하지 않는다. 배포는 이미지 pull, 준비용 컨테이너 실행, 컨테이너 재생성을 포함하므로 서빙이 끊겨도 되는 때에 `dot llm deploy`로 실행한다. 저장소가 스택을 바꾸면 `dot up`이 이를 경고로 알린다. 모드·API·모니터링 상세는 [stacks/dgx-spark/README.md](stacks/dgx-spark/README.md)를 확인한다. Spark에서 Homebrew 업그레이드는 여유 메모리가 `DOT_BREW_MIN_MEMORY_GIB`보다 적으면 미룬다. 모델 서빙과 메모리를 공유하므로, 소스 빌드가 Flash 메모리 감시를 작동시키지 않게 하기 위해서다.
+운영 중인 스택은 `dot up`이 다시 배포하지 않는다. 배포는 이미지 pull, 준비용 컨테이너 실행, 컨테이너 재생성을 포함하므로 서빙이 끊겨도 되는 때에 `dot llm deploy`로 실행한다. 저장소가 스택을 바꾸면 `dot up`이 이를 경고로 알린다. 모드·API·모니터링 상세는 [stacks/dgx-spark/README.md](stacks/dgx-spark/README.md)를 확인한다. Spark에서 Homebrew 업그레이드는 여유 메모리가 `DOT_BREW_MIN_MEMORY_GIB`보다 적으면 미룬다. 모델 서빙과 메모리를 공유하므로, 소스 빌드가 서빙에 필요한 메모리를 차지하지 않게 하기 위해서다.
 
 ## EC2 (k3s 노드)
 

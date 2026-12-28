@@ -12,8 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "io.dockpad."
-MODES = ("models", "flash", "comfyui")
-MODEL_MODES = {"models", "flash"}
+MODES = ("models", "comfyui")
 API_KINDS = {"chat", "embedding", "reranker"}
 
 
@@ -27,7 +26,7 @@ def load_services() -> dict:
         profiles = set(service.get("profiles", []))
         if len(set(MODES) & profiles) > 1:
             raise ValueError(f"{name}: workload profiles must be exclusive")
-        if not MODEL_MODES.intersection(profiles):
+        if "models" not in profiles:
             continue
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
             raise ValueError(f"invalid model service name: {name}")
@@ -35,9 +34,10 @@ def load_services() -> dict:
         if health.get("disable") or not health.get("test") or health["test"][0] == "NONE":
             raise ValueError(f"{name}: model services require a Compose healthcheck")
         labels = service.get("labels", {})
-        model = labels.get(PREFIX + "hf-model")
-        if model and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", model):
-            raise ValueError(f"{name}: invalid Hugging Face model ID")
+        for key in ("hf-model", "hf-draft-model"):
+            model = labels.get(PREFIX + key)
+            if model and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", model):
+                raise ValueError(f"{name}: invalid Hugging Face model ID")
         revision = labels.get(PREFIX + "hf-revision")
         if revision and not re.fullmatch(r"[a-f0-9]{40}", revision):
             raise ValueError(f"{name}: Hugging Face revision requires a full commit SHA")
@@ -140,10 +140,13 @@ def main() -> None:
     elif args.action == "snapshots":
         selected = selected_services(services, args.service)
         for name, service in mode_services(services, args.mode).items():
-            model = service.get("labels", {}).get(PREFIX + "hf-model")
-            if name in selected and model:
-                revision = service.get("labels", {}).get(PREFIX + "hf-revision", "")
-                print(f"{name}\t{model}\t{revision}")
+            if name not in selected:
+                continue
+            labels = service.get("labels", {})
+            if model := labels.get(PREFIX + "hf-model"):
+                print(f"{name}\t{model}\t{labels.get(PREFIX + 'hf-revision', '')}")
+            if draft := labels.get(PREFIX + "hf-draft-model"):
+                print(f"{name}\t{draft}\t")
     elif args.action == "probes":
         for name, service in mode_services(services, args.mode).items():
             if PREFIX + "metrics-port" in service.get("labels", {}):

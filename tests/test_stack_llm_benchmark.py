@@ -5,8 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "stacks/dgx-spark/bench/benchmark-flash.py"
-spec = importlib.util.spec_from_file_location("flash_benchmark", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / "stacks/dgx-spark/bench/benchmark-llm.py"
+spec = importlib.util.spec_from_file_location("llm_benchmark", SCRIPT)
 benchmark = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(benchmark)
 
@@ -23,7 +23,7 @@ class Response:
         return False
 
 
-class FlashBenchmarkTests(unittest.TestCase):
+class LlmBenchmarkTests(unittest.TestCase):
     def test_token_rate_uses_usage_instead_of_stream_message_count(self) -> None:
         response = Response([
             {"choices": [{"delta": {"role": "assistant", "content": ""}}]},

@@ -93,51 +93,44 @@ services:
     <<: *vllm-common
     profiles: [models]
     labels:
-      io.dockpad.hf-model: ${LLM_MODEL:-nvidia/Qwen3.6-35B-A3B-NVFP4}
+      io.dockpad.hf-model: ${LLM_MODEL:-RedHatAI/gemma-4-31B-it-NVFP4}
+      io.dockpad.hf-draft-model: ${LLM_DRAFT_MODEL:-google/gemma-4-31B-it-assistant}
       io.dockpad.metrics-port: "8000"
       io.dockpad.api-kind: chat
+    environment:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      VLLM_USE_V2_MODEL_RUNNER: "1"
     ports:
       - 127.0.0.1:8000:8000
       - ${TAILSCALE_IP:?TAILSCALE_IP is required}:8000:8000
     command:
       - vllm
       - serve
-      - ${LLM_MODEL:-nvidia/Qwen3.6-35B-A3B-NVFP4}
+      - ${LLM_MODEL:-RedHatAI/gemma-4-31B-it-NVFP4}
       - --port
       - "8000"
-      - --trust-remote-code
-      - --tensor-parallel-size
-      - "1"
-      - --kv-cache-dtype
-      - fp8
-      - --attention-backend
-      - flashinfer
-      - --moe-backend
-      - marlin
+      - --served-model-name
+      - ${LLM_SERVED_NAME:-gemma-4-31b}
       - --max-model-len
       - ${LLM_MAX_MODEL_LEN:-262144}
+      - --kv-cache-dtype
+      - fp8
       - --gpu-memory-utilization
       - "0.50"
       - --max-num-seqs
       - "8"
-      - --max-num-batched-tokens
-      - "8192"
-      - --enable-chunked-prefill
-      - --async-scheduling
       - --enable-prefix-caching
-      - --load-format
-      - fastsafetensors
       - --enable-auto-tool-choice
       - --tool-call-parser
-      - qwen3_xml
+      - gemma4
       - --reasoning-parser
-      - qwen3
+      - gemma4
       - --default-chat-template-kwargs
       - '{"enable_thinking":false}'
-      - --mm-encoder-tp-mode
-      - data
       - --speculative-config
-      - '{"method":"mtp","num_speculative_tokens":3,"moe_backend":"triton"}'
+      - '{"method":"mtp","model":"${LLM_DRAFT_MODEL:-google/gemma-4-31B-it-assistant}","num_speculative_tokens":4}'
     healthcheck:
       test: [CMD, curl, -fsS, http://127.0.0.1:8000/health]
       interval: 10s
@@ -216,58 +209,6 @@ services:
       timeout: 5s
       retries: 180
       start_period: 2m
-
-  flash:
-    <<: *vllm-common
-    entrypoint: [/opt/nvidia/nvidia_entrypoint.sh]
-    profiles: [flash]
-    image: ${FLASH_IMAGE:-dockpad-tensorfold-flash:v0.6.1-ko2}
-    build:
-      context: .
-      dockerfile: Dockerfile.flash
-    mem_limit: 112g
-    memswap_limit: 112g
-    labels:
-      io.dockpad.hf-model: ${FLASH_MODEL:-TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP}
-      io.dockpad.hf-revision: ${FLASH_REVISION:-2b170fa6309d5d1ee380b35636075fac7945f286}
-      io.dockpad.metrics-port: "8000"
-      io.dockpad.flash-recipe: tensorfold
-      io.dockpad.api-kind: chat
-    environment:
-      HF_HUB_DISABLE_TELEMETRY: "1"
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-      FLASH_MODEL: ${FLASH_MODEL:-TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP}
-      FLASH_REVISION: ${FLASH_REVISION:-2b170fa6309d5d1ee380b35636075fac7945f286}
-      FLASH_MAX_MODEL_LEN: ${FLASH_MAX_MODEL_LEN:-262144}
-      FLASH_MAX_NUM_SEQS: ${FLASH_MAX_NUM_SEQS:-4}
-      FLASH_HOST_RESERVE_GIB: ${FLASH_HOST_RESERVE_GIB:-8}
-      FLASH_THINKING_BUDGET: ${FLASH_THINKING_BUDGET:-512}
-      FLASH_DRAFT_VOCAB: ${FLASH_DRAFT_VOCAB:-multilingual}
-      TENSORFOLD_NO_UPDATE_CHECK: "1"
-      TENSORFOLD_PREFILL_ROWS: "2048"
-      TENSORFOLD_VISION_WORKSPACE_MIB: "0"
-      TENSORFOLD_IMAGE_TOKENS: "16384"
-      TENSORFOLD_VIDEO_TOKENS: "16384"
-      TENSORFOLD_MTP_COPY: "1"
-      TORCH_EXTENSIONS_DIR: /cache/torch_extensions
-      TRITON_CACHE_DIR: /cache/triton
-      MAX_JOBS: "2"
-    volumes:
-      - ${HOME}/.cache/huggingface:/root/.cache/huggingface
-      - ${HOME}/.cache/tensorfold-qwen38:/cache
-    ports:
-      - 127.0.0.1:8000:8000
-      - ${TAILSCALE_IP:?TAILSCALE_IP is required}:8000:8000
-    command:
-      - python3
-      - /opt/dockpad/serve-flash.py
-    healthcheck:
-      test: [CMD, python3, /opt/dockpad/flash-health.py]
-      interval: 30s
-      timeout: 25s
-      retries: 10
-      start_period: 20m
 
   dcgm-exporter:
     profiles: [monitoring]

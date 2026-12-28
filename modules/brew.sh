@@ -33,8 +33,8 @@ _brew_trust() {
     done
 }
 
-# On DGX Spark, model serving shares memory with the host and a watchdog stops
-# Flash when memory runs low. Source builds during an upgrade can trigger it.
+# On DGX Spark, model serving shares memory with the host. Source builds during
+# an upgrade can exhaust it.
 _brew_memory_ok() {
   local available
   dot_platform_is dgx-spark || return 0

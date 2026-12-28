@@ -23,8 +23,8 @@ PY
 
 [[ -f .env ]] || { echo "Deploy Spark before enabling the public API." >&2; exit 1; }
 mode="$(sed -n 's/^SPARK_MODE=//p' .env | tail -1)"
-[[ "$mode" == models || "$mode" == flash ]] || {
-  echo "The public API requires models or flash mode." >&2
+[[ "$mode" == models ]] || {
+  echo "The public API requires models mode." >&2
   exit 1
 }
 

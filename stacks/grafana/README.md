@@ -7,7 +7,7 @@ HTTP API 업로드에 같은 JSON을 사용한다. 업로드에는 `bash`, `jq`,
 런타임 디렉터리의 `grafana/model-targets.json`으로 생성한다.
 
 Spark의 `Service Health`는 현재 `service` label이 있는 모델 target을 instant query로 조회해
-모델당 한 항목을 표시한다. `flash` 모드에서는 1개, 기본 `models` 모드에서는 3개가 표시되며,
+모델당 한 항목을 표시한다. `models` 모드에서는 3개가 표시되며,
 모델을 추가하면 항목도 자동으로 늘어난다. 과거 조회 구간에만 존재하는 모델은 남겨 두지 않는다.
 15초 수집 주기를 기준으로 최근 45초 내 sample만 사용해, Alloy 재시작 후 Prometheus의
 lookback 구간에 남은 이전 모드의 target도 제외한다. 현재 target의 `up=0`은 Down으로 표시한다.
@@ -73,13 +73,7 @@ GRAFANA_URL=https://grafana.example.com \
 
 Host와 workload는 같은 `instance` 값을 사용한다. k3s에서 재사용하려면 수집 설정에서
 job·instance·service label을 맞추거나 해당 환경의 recording rule/query로 변환하라.
-TensorFold의 원본 `/metrics`는 `tensorfold:*`를 제공한다. Spark Alloy는 모델 scrape 뒤
-`prometheus.relabel.model_metrics`에서 `vllm:*`로 변환하고 `runtime="tensorfold"`를 추가한다.
-기존 대시보드를 그대로 사용하며 원본·변환본을 중복 전송하지 않는다.
-`request_success_total`은 엔진이 반환한 응답이며 출력 한도 종료도 포함한다.
-`request_outcomes_total`로 정상 완료·출력 한도·취소·오류를 구분한다.
-Prefix cache hit 비율은 반환된 응답의 전체 입력 토큰 대비 재사용 토큰 비율이다.
-`first_content_seconds`는 추론을 제외한 최초 답변 지연을 측정한다.
+Prefix cache hit 비율은 전체 입력 토큰 대비 재사용 토큰 비율이다.
 
 기본 kubelet cAdvisor의 `namespace`·`pod`·`container` label만으로는 기존 container panel과
 직접 호환되지 않는다. 수집하지 않는 metric의 panel은 비어 있으며, 이 디렉터리는 수집기를 설치하지 않는다.

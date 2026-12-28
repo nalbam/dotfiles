@@ -35,7 +35,7 @@ Base `config/git/gitconfig` uses `includeIf` to select directory-specific identi
 
 - **macOS arm64**: Homebrew lives at `/opt/homebrew`. Rosetta 2 is auto-installed for x86_64 binaries. Never run `/usr/bin/git` before Command Line Tools exist (it opens a dialog).
 - **macOS x86_64**: Homebrew at `/usr/local`.
-- **DGX Spark**: DGX OS owns Docker, the NVIDIA runtime, drivers and kernel. `dot up` must not upgrade OS packages or restart Docker; GPU memory is shared with the host and a watchdog stops Flash when memory is low, so heavy work (Homebrew source builds) checks available memory first.
+- **DGX Spark**: DGX OS owns Docker, the NVIDIA runtime, drivers and kernel. `dot up` must not upgrade OS packages or restart Docker; GPU memory is shared with the host, so heavy work (Homebrew source builds) checks available memory first.
 - **EC2 / k3s**: upgrades replace the k3s binary and restart its service; never re-run the installer for upgrades (it would rewrite flags and the node role).
 - **Raspberry Pi (aarch64/armv7l)**: Homebrew is unavailable on 32-bit ARM; Node.js may build from source. The installer does not install global npm packages; do not recommend `sudo npm`.
 - **zprofile scripts** must degrade gracefully when `brew` / `pyenv` / `nvm` are absent — they run early in shell init.

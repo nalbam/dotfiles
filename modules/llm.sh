@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# DGX Spark model serving: vLLM models, TensorFold Flash or ComfyUI via Docker Compose.
+# DGX Spark model serving: vLLM models or ComfyUI via Docker Compose.
 . "$DOT_HOME/lib/spark.sh"
 
-llm::describe() { printf 'DGX Spark model serving stack (vLLM, Flash, ComfyUI)\n'; }
+llm::describe() { printf 'DGX Spark model serving stack (vLLM, ComfyUI)\n'; }
 llm::supported() { spark_supported; }
 llm::detect() { [ -f "$DOT_SPARK_DIR/.env" ]; }
 
@@ -72,8 +72,8 @@ llm::cli() {
       ;;
     mode)
       case "${1:-}" in
-        models | flash | comfyui) ;;
-        *) dot_echo "  ✗ Usage: dot llm mode models|flash|comfyui" 1 >&2; return 2 ;;
+        models | comfyui) ;;
+        *) dot_echo "  ✗ Usage: dot llm mode models|comfyui" 1 >&2; return 2 ;;
       esac
       spark_sync && spark_script switch-mode.sh "$1"
       ;;
@@ -94,7 +94,7 @@ Usage: dot llm COMMAND
                          models, deploy, and wait for health checks
   recreate [SERVICE]     Recreate containers after a runtime .env change that
                          needs no download (use deploy for a new model or image)
-  mode models|flash|comfyui
+  mode models|comfyui
                          Switch the serving mode (rolls back when unhealthy)
   status                 Show Compose services
   logs [ARGS...]         Show Compose logs (for example: logs -f llm)
