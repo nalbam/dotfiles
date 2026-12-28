@@ -21,6 +21,13 @@ if [[ -f .env ]]; then
   set +a
 fi
 
+# The parsers, draft model and served name in Compose belong to the default model, so an
+# older pin without its draft model would start a mismatched combination.
+if [[ -n "${LLM_MODEL:-}" && -z "${LLM_DRAFT_MODEL:-}" ]]; then
+  echo ".env pins LLM_MODEL=$LLM_MODEL without LLM_DRAFT_MODEL. Remove LLM_MODEL to use the default model, or set the matching LLM_DRAFT_MODEL and LLM_SERVED_NAME." >&2
+  exit 1
+fi
+
 tailscale wait --timeout=120s
 TAILSCALE_IP="$(tailscale ip -4)"
 SPARK_MODE="${SPARK_MODE:-models}"

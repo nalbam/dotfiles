@@ -311,7 +311,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
 
     def test_switching_modes_preserves_model_settings_and_selects_metrics(self) -> None:
         self.add_model()
-        original = "LLM_MODEL=example/original\nLLM_MAX_MODEL_LEN=131072\nVLLM_IMAGE=example/vllm:v1\n"
+        original = "LLM_MODEL=example/original\nLLM_DRAFT_MODEL=example/draft\nLLM_MAX_MODEL_LEN=131072\nVLLM_IMAGE=example/vllm:v1\n"
         (self.spark / ".env").write_text(
             f"SPARK_MODE=models\nCOMFYUI_DATA_PATH={self.root}/data\n" + original)
         for target in ("comfyui", "models"):
@@ -381,6 +381,25 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         self.assertEqual(downloads[1][-1], "example/draft")
         self.assertEqual(len(downloads), 2)
         self.assertLess(calls.index(downloads[1]), next(i for i, call in enumerate(calls) if "up" in call))
+
+    def test_model_pin_without_its_draft_model_stops_before_any_container_changes(self) -> None:
+        settings = "SPARK_MODE=models\nLLM_MODEL=example/older\n"
+        (self.spark / ".env").write_text(settings)
+        result = self.run_script("deploy.sh", DRY_RUN="false")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pins LLM_MODEL=example/older without LLM_DRAFT_MODEL", result.stderr)
+        self.assertEqual((self.spark / ".env").read_text(), settings)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
+        self.assertFalse(any("stop" in call or "up" in call for call in calls))
+
+    def test_draft_model_is_prepared_when_the_runtime_provides_the_main_model(self) -> None:
+        del self.services["llm"]["labels"]["io.dockpad.hf-model"]
+        self.services["llm"]["labels"]["io.dockpad.hf-draft-model"] = "example/draft"
+        self.config.write_text(json.dumps({"services": self.services}))
+        result = self.deploy("models", "llm", DRY_RUN="false", SKIP_PULL="false")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertEqual([call[-1] for call in calls if "-c" in call], ["example/draft"])
 
     def test_invalid_draft_model_is_rejected_before_starting(self) -> None:
         self.services["llm"]["labels"]["io.dockpad.hf-draft-model"] = "missing-owner"

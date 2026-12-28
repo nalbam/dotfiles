@@ -42,6 +42,8 @@ Docker Compose와 user systemd로 운영한다. 운영 명령은 `dot` CLI가 �
 
 모델·image 버전은 런타임 `.env`의 pin을 유지한다. 저장소의 기본값을 바꿔도 기존 `.env` 값은
 바뀌지 않는다. 버전을 올리려면 `.env`의 해당 값을 수정한 뒤 `dot llm deploy`를 실행한다.
+`.env`에 `LLM_MODEL`만 있고 `LLM_DRAFT_MODEL`이 없으면 배포를 시작하지 않는다. `LLM_MODEL`을 지워 기본 모델을
+쓰거나, 짝이 맞는 `LLM_DRAFT_MODEL`과 `LLM_SERVED_NAME`을 함께 지정한다.
 다운로드가 필요 없는 `.env` 변경(예: 컨텍스트 길이)은 `dot llm recreate`로 반영한다.
 
 ## 운영 명령

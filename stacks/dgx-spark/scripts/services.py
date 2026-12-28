@@ -140,12 +140,13 @@ def main() -> None:
     elif args.action == "snapshots":
         selected = selected_services(services, args.service)
         for name, service in mode_services(services, args.mode).items():
-            model = service.get("labels", {}).get(PREFIX + "hf-model")
-            if name in selected and model:
-                revision = service.get("labels", {}).get(PREFIX + "hf-revision", "")
-                print(f"{name}\t{model}\t{revision}")
-                if draft := service["labels"].get(PREFIX + "hf-draft-model"):
-                    print(f"{name}\t{draft}\t")
+            if name not in selected:
+                continue
+            labels = service.get("labels", {})
+            if model := labels.get(PREFIX + "hf-model"):
+                print(f"{name}\t{model}\t{labels.get(PREFIX + 'hf-revision', '')}")
+            if draft := labels.get(PREFIX + "hf-draft-model"):
+                print(f"{name}\t{draft}\t")
     elif args.action == "probes":
         for name, service in mode_services(services, args.mode).items():
             if PREFIX + "metrics-port" in service.get("labels", {}):
