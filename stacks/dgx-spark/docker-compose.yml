@@ -1,7 +1,7 @@
 name: dgx-spark
 
 x-vllm-common: &vllm-common
-  image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.30.0}
+  image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
   restart: unless-stopped
   ipc: host
   gpus: all
@@ -19,7 +19,7 @@ x-vllm-common: &vllm-common
 services:
   api-gateway:
     profiles: [public]
-    image: caddy:2.11.4-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     network_mode: host
     entrypoint:
@@ -40,7 +40,7 @@ services:
 
   api-catalog:
     profiles: [public]
-    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.30.0}
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
     restart: unless-stopped
     entrypoint: [python3, -B, /opt/dockpad/api/catalog.py]
     ports:
@@ -58,13 +58,13 @@ services:
 
   comfyui:
     profiles: [comfyui]
-    image: ${COMFYUI_IMAGE:-dockpad-comfyui:v0.34.5}
+    image: ${COMFYUI_IMAGE:-dockpad-comfyui:v0.50.0}
     build:
       context: .
       dockerfile: Dockerfile.comfyui
       args:
         NGC_PYTORCH_IMAGE: ${NGC_PYTORCH_IMAGE:-nvcr.io/nvidia/pytorch:25.11-py3}
-        COMFYUI_VERSION: ${COMFYUI_VERSION:-v0.34.5}
+        COMFYUI_VERSION: ${COMFYUI_VERSION:-v0.50.0}
     restart: unless-stopped
     init: true
     ipc: host
@@ -271,7 +271,7 @@ services:
 
   dcgm-exporter:
     profiles: [monitoring]
-    image: nvcr.io/nvidia/k8s/dcgm-exporter@sha256:613ab03c11d442fd960ff515f547e9921537454a712d08160bc8f677f89f1c35
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:4.8.0-4.10.0-distroless@sha256:6cb85cec88759cd5c71565db2dc9b77588ab3a43981bdc87ac5258589bdee1ed
     restart: unless-stopped
     gpus: all
     cap_add:
@@ -281,7 +281,7 @@ services:
 
   alloy:
     profiles: [monitoring]
-    image: grafana/alloy:v1.19.2
+    image: grafana/alloy:v1.23.0
     restart: unless-stopped
     env_file:
       - path: .env.grafana

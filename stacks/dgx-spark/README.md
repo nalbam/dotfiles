@@ -76,7 +76,7 @@ dot @<host> llm mode models
 | `flash` | `flash` (`TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP`) | `8000` |
 | `comfyui` | `comfyui` | `8188` |
 
-`models`의 세 서비스는 `vllm/vllm-openai:v0.30.0`을 사용한다. 최초 배포는 image를 받고
+`models`의 세 서비스는 `vllm/vllm-openai:v0.36.0`을 사용한다. 최초 배포는 image를 받고
 Hugging Face snapshot을 준비한 뒤 offline 모드로 모델을 실행한다. 선택 배포는 대상과
 `depends_on` 의존 서비스의 snapshot만 준비한다.
 
@@ -149,7 +149,7 @@ python3 stacks/dgx-spark/bench/benchmark-flash-cache.py --base-url http://<tails
 
 ### ComfyUI (`comfyui`)
 
-기본 버전은 `v0.34.5`, base image는 `nvcr.io/nvidia/pytorch:25.11-py3`다.
+기본 버전은 `v0.50.0`, base image는 `nvcr.io/nvidia/pytorch:25.11-py3`다.
 UI는 `http://<tailscale-ip>:8188`이다. `models`, `input`, `output`, `user`, `custom_nodes`는
 `COMFYUI_DATA_PATH`(기본 `$HOME/.local/share/comfyui`)에 보존한다. ComfyUI용 모델은 자동으로
 다운로드하지 않는다.
