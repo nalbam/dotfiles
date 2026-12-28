@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 target_mode="${1:-}"
-[[ "$target_mode" == comfyui || "$target_mode" == models || "$target_mode" == flash ]] || {
-  echo "usage: scripts/switch-mode.sh {comfyui|models|flash}" >&2
+[[ "$target_mode" == comfyui || "$target_mode" == models ]] || {
+  echo "usage: scripts/switch-mode.sh {comfyui|models}" >&2
   exit 1
 }
 [[ -f .env ]] || { echo ".env is required; deploy Spark first." >&2; exit 1; }
@@ -18,7 +18,7 @@ set -a
 source .env
 set +a
 current_mode="${SPARK_MODE:-models}"
-[[ "$current_mode" == comfyui || "$current_mode" == models || "$current_mode" == flash ]] || {
+[[ "$current_mode" == comfyui || "$current_mode" == models ]] || {
   echo "invalid current SPARK_MODE: $current_mode" >&2
   exit 1
 }

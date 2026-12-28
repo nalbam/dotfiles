@@ -615,7 +615,7 @@ class SparkTests(ModuleCase):
 
     def install_runtime(self):
         shutil.copytree(self.source, self.runtime, ignore=shutil.ignore_patterns("model-targets.json", "bench"))
-        runtime_only = {".env": "SPARK_MODE=flash\n", ".env.grafana": "GCLOUD_RW_API_KEY=x\n",
+        runtime_only = {".env": "SPARK_MODE=models\n", ".env.grafana": "GCLOUD_RW_API_KEY=x\n",
                         "backups/old.env": "backup\n", "grafana/model-targets.json": "generated\n"}
         for name, content in runtime_only.items():
             (self.runtime / name).parent.mkdir(parents=True, exist_ok=True)
@@ -641,7 +641,7 @@ class SparkTests(ModuleCase):
         # Documentation is not part of the stack.
         self.change("README.md", "# edited\n")
         result = self.module("llm", "run llm::up\n")
-        self.assertIn("Stack matches the repository (mode: flash)", result.stdout)
+        self.assertIn("Stack matches the repository (mode: models)", result.stdout)
 
     def test_changed_stack_on_a_deployed_host_is_reported_not_deployed(self):
         self.install_runtime()

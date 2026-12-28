@@ -1,6 +1,6 @@
 # DGX Spark stack
 
-DGX Spark에서 모델 서빙(vLLM·TensorFold), ComfyUI, 모니터링(Grafana Alloy·DCGM Exporter)을
+DGX Spark에서 모델 서빙(vLLM), ComfyUI, 모니터링(Grafana Alloy·DCGM Exporter)을
 Docker Compose와 user systemd로 운영한다. 운영 명령은 `dot` CLI가 제공한다.
 
 - 처음 설치: [모듈 설치](#모듈-설치)
@@ -49,7 +49,7 @@ Docker Compose와 user systemd로 운영한다. 운영 명령은 `dot` CLI가 �
 ```bash
 dot llm deploy                     # 복사, image·모델 준비, 배포, health check
 dot llm recreate                   # .env 변경 반영(다운로드 없음)
-dot llm mode flash                 # flash | models | comfyui
+dot llm mode comfyui               # models | comfyui
 dot llm status
 dot llm logs -f llm embedding
 dot llm health
@@ -72,8 +72,7 @@ dot @<host> llm mode models
 
 | 모드 | 서비스 | 포트 |
 | --- | --- | --- |
-| `models` | `llm` (`nvidia/Qwen3.6-35B-A3B-NVFP4`), `embedding` (`Qwen/Qwen3-Embedding-4B`), `reranker` (`Qwen/Qwen3-Reranker-0.6B`) | `8000`, `8001`, `8002` |
-| `flash` | `flash` (`TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP`) | `8000` |
+| `models` | `llm` (`RedHatAI/gemma-4-31B-it-NVFP4`), `embedding` (`Qwen/Qwen3-Embedding-4B`), `reranker` (`Qwen/Qwen3-Reranker-0.6B`) | `8000`, `8001`, `8002` |
 | `comfyui` | `comfyui` | `8188` |
 
 `models`의 세 서비스는 `vllm/vllm-openai:v0.36.0`을 사용한다. 최초 배포는 image를 받고
@@ -90,61 +89,34 @@ Hugging Face snapshot을 준비한 뒤 offline 모드로 모델을 실행한다.
 중단될 수 있으므로 전환 전에 확인한다. `dot llm mode`는 저장소의 스택 파일을 먼저 복사한다.
 저장소 변경은 적용 전에 [검증](#검증)의 테스트로 확인한다.
 
-### Qwen3.8-Flash-Next (`flash`)
+### Gemma 4 31B (`llm`)
 
-`dockpad-tensorfold-flash:v0.6.1-ko2`에서 TensorFold CUDA backend가 MLX 4-bit 가중치를 GB10에서
-직접 읽는다. 요청 모델 ID는 `qwen3.8-flash-next`, API는 `http://<tailscale-ip>:8000/v1`이다.
-모니터링과 인증 프록시는 유지한다.
+vLLM이 NVFP4 가중치를 실행한다. 요청 모델 ID는 `gemma-4-31b`, API는 `http://<tailscale-ip>:8000/v1`이다.
 
-`Dockerfile.flash`는 NVIDIA PyTorch 26.07 ARM64 image digest, TensorFold v0.6.1 소스 commit,
-[MiaAI-Lab 레시피](https://github.com/MiaAI-Lab/Qwen3.8-Flash-Next-Single-DGX-Spark-TensorFold)
-commit `4c0dea8ebe93a1d445d6a716b5a38995ff6e9362`을 고정한다. 원본 소스와 라이선스는
-`/opt/tensorfold-source`, `/opt/miaai`에 보존한다. Image build 중 `tests/`의 scheduler 테스트를
-실행한다. 모델 revision은 `FLASH_REVISION`의 전체 Hugging Face commit SHA로 고정하며 다른
-revision을 자동 선택하지 않는다.
-
-| 설정 | 기본값 | 범위·설명 |
+| 설정 | 기본값 | 설명 |
 | --- | --- | --- |
-| `FLASH_MAX_MODEL_LEN` | 262,144 | 1,024~262,144 토큰 |
-| `FLASH_MAX_NUM_SEQS` | 4 | 동시 요청 1~4 |
-| `FLASH_HOST_RESERVE_GIB` | 8 | 8~32. 가용 메모리에서 제외하고 컨텍스트·캐시가 맞는지 검사 |
-| `FLASH_THINKING_BUDGET` | 512 | 1~8,192. 출력 한도가 작으면 절반까지 줄임 |
-| `FLASH_DRAFT_VOCAB` | `multilingual` | `english_code`는 원본 초안 어휘. 최종 토큰은 항상 전체 어휘로 검증 |
+| `LLM_MODEL` | `RedHatAI/gemma-4-31B-it-NVFP4` | Hugging Face 모델 ID |
+| `LLM_DRAFT_MODEL` | `google/gemma-4-31B-it-assistant` | MTP 추측 디코딩용 초안 모델. `LLM_MODEL`과 짝이 맞아야 한다 |
+| `LLM_SERVED_NAME` | `gemma-4-31b` | API 요청에 쓰는 모델 ID |
+| `LLM_MAX_MODEL_LEN` | 262,144 | 요청 하나의 최대 토큰(입력과 출력 합계) |
 
-- KV는 int8, MTP는 최대 6토큰·confidence 0.60이다. 출력 기본 한도는 32,768토큰이다.
-- Thinking은 기본 비활성화다. 요청의 `chat_template_kwargs.enable_thinking=true` 또는
-  `reasoning_effort`로 켠다. 요청에 명시한 `thinking_budget`은 그대로 적용하므로
-  `max_tokens`에 추론과 답변을 모두 담을 여유를 둔다.
-- 이미지·비디오 입력은 inline data URL만 받는다. 원격 이미지 URL은 다운로드하지 않는다.
-- 모델 다운로드는 약 106GiB다. 약 30GiB의 PLE 조회 테이블은 SSD에서 읽는다.
-- 어휘·입력 checksum, CUDA/Triton cache는 `~/.cache/tensorfold-qwen38`에 보존한다.
-- 첫 실행은 CUDA kernel 컴파일 때문에 오래 걸린다. Health 대기는 최대 30분이며 짧은
-  chat completion으로 실제 생성을 검사한다.
-
-GB10은 CPU와 GPU가 메모리를 공유한다. 컨테이너 RAM과 RAM+swap 한도는 112GiB다.
-`dockpad-flash-memory-watch.service`는 다음 조건에서 Flash 컨테이너를 정상 중지한다.
-
-- MemAvailable이 6GiB 미만인 상태가 5회 연속 발생한다.
-- MemAvailable이 10GiB 미만이면서 MemFree가 2GiB 미만인 상태가 5회 연속 발생한다.
-
-이 중지는 자동으로 재시작하지 않는다. 원인을 확인한 뒤 `dot llm deploy`를 실행한다.
-같은 머신에서 메모리를 많이 쓰는 작업(예: Homebrew 소스 빌드)을 실행하면 이 조건에 도달할 수 있다.
-재부팅 후 로그인 없이 감시하려면 계정의 systemd linger를 활성화한다.
-
-컨테이너는 `flash_request_started`와 `flash_request` JSON 로그를 남긴다. 요청 ID, 입력·생성·추론
-토큰, 최초 본문 시간(`first_content_s`), 캐시 적중, 종료·취소 사유를 기록한다. 프롬프트·답변·헤더는
-저장하지 않는다.
+- KV cache는 FP8, 동시 요청은 최대 8개다. GPU 메모리 비율은 `llm` 0.50, `embedding` 0.13, `reranker` 0.06이다.
+- Thinking은 기본 비활성화다. 요청의 `chat_template_kwargs.enable_thinking=true`로 켠다. 이때 `max_tokens`에
+  추론과 답변을 모두 담을 여유를 둔다.
+- 텍스트와 이미지 입력을 받는다.
+- 다른 계열의 모델로 바꾸려면 `docker-compose.yml`의 `--tool-call-parser`, `--reasoning-parser`,
+  `--speculative-config`도 함께 바꾼다.
 
 성능 측정 도구는 `bench/`에 있다. 런타임 디렉터리로 복사하지 않으며 저장소에서 실행한다.
 
 ```bash
-python3 stacks/dgx-spark/bench/benchmark-flash.py --base-url http://<tailscale-ip>:8000/v1 --output /tmp/flash-benchmark.json
-python3 stacks/dgx-spark/bench/benchmark-flash-cache.py --base-url http://<tailscale-ip>:8000/v1 --output /tmp/flash-cache.json
+python3 stacks/dgx-spark/bench/benchmark-llm.py --base-url http://<tailscale-ip>:8000/v1 --output /tmp/llm-benchmark.json
+python3 stacks/dgx-spark/bench/benchmark-llm-cache.py --base-url http://<tailscale-ip>:8000/v1 --output /tmp/llm-cache.json
 ```
 
-`benchmark-flash.py`는 API의 completion-token usage로 요청별 decode 속도와 TTFT, 동시 요청의
+`benchmark-llm.py`는 API의 completion-token usage로 요청별 decode 속도와 TTFT, 동시 요청의
 합산 처리량을 측정한다. 기본값은 최대 출력 512토큰, temperature 0, thinking off, 동시 요청
-1·2·4개, 조건별 3회다. `benchmark-flash-cache.py`는 약 2만 토큰의 공통 입력을 1~4개 동시 요청으로
+1·2·4개, 조건별 3회다. `benchmark-llm-cache.py`는 약 2만 토큰의 공통 입력을 1~4개 동시 요청으로
 재사용해 캐시 동작을 검사한다. 워밍업 후 같은 조건으로 반복 측정한다.
 
 ### ComfyUI (`comfyui`)
@@ -173,7 +145,7 @@ Tailscale 서비스 `llm`은 `https://llm.<tailnet>.ts.net/v1`에서 LLM·embedd
 설정 절차:
 
 1. Tailscale 관리자 화면에서 `llm` 서비스를 `tcp:443`으로 정의한다.
-2. Spark에서 다음 명령을 실행한다. `flash` 모드에서는 `write-targets`의 인수를 `flash`로 지정한다.
+2. Spark에서 다음 명령을 실행한다.
 
    ```bash
    cd ~/.config/dgx-spark
@@ -210,7 +182,7 @@ curl -fsS https://<host>.<tailnet>.ts.net:8443/v1/models \
 
 ## 모델 서비스 추가
 
-`docker-compose.yml`의 `models`·`flash` profile이 각 모드의 모델 목록이다. 서비스 이름·포트를
+`docker-compose.yml`의 `models` profile이 모델 목록이다. 서비스 이름·포트를
 배포 스크립트에 따로 등록하지 않는다. 다른 런타임도 같은 profile에 독립 서비스로 추가할 수 있다.
 각 서비스에는 실제 준비 상태를 검사하는 Compose `healthcheck`가 있어야 한다. 전체 모델의 GPU
 메모리 사용량과 포트 충돌을 확인한다.
@@ -218,6 +190,7 @@ curl -fsS https://<host>.<tailnet>.ts.net:8443/v1/models \
 | Label | 용도 |
 | --- | --- |
 | `io.dockpad.hf-model` | 미리 다운로드할 Hugging Face `owner/model`. 생략하면 런타임이 직접 준비 |
+| `io.dockpad.hf-draft-model` | 함께 다운로드할 추측 디코딩 초안 모델 `owner/model`. 항상 최신 snapshot |
 | `io.dockpad.hf-revision` | 고정할 Hugging Face commit SHA. 생략하면 최신 snapshot |
 | `io.dockpad.metrics-port` | 컨테이너 내부 Prometheus 포트. loopback에도 publish해야 함 |
 | `io.dockpad.metrics-job` | Prometheus job 이름. 기본 `vllm` |

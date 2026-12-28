@@ -38,13 +38,6 @@ class SparkDeploymentTests(unittest.TestCase):
             self.services[name]["labels"]["io.dockpad.api-kind"] = "chat" if name == "llm" else name
         self.services["embedding"]["depends_on"] = {"llm": {"condition": "service_healthy"}}
         self.services["reranker"]["depends_on"] = {"embedding": {"condition": "service_healthy"}}
-        self.services["flash"] = {
-            "profiles": ["flash"], "image": "example/tensorfold:v1",
-            "healthcheck": {"test": ["CMD", "python3", "/opt/dockpad/flash-health.py"]},
-            "labels": {"io.dockpad.hf-model": "example/flash", "io.dockpad.metrics-port": "8000",
-                       "io.dockpad.metrics-job": "vllm", "io.dockpad.api-kind": "chat"},
-            "ports": [{"host_ip": "127.0.0.1", "target": 8000, "published": "8000"}],
-        }
         self.config.write_text(json.dumps({"services": self.services}))
         programs = {
             "uname": '#!/usr/bin/env bash\necho aarch64\n',
@@ -152,8 +145,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         self.assertIn(f"COMFYUI_DATA_PATH={home}/.local/share/comfyui\n", (self.spark / ".env").read_text())
 
     def test_selected_deploy_rejects_inactive_gpu_workloads_before_starting(self) -> None:
-        for mode, service in (("comfyui", "llm"), ("models", "comfyui"), ("models", "flash"),
-                              ("flash", "llm"), ("flash", "embedding"), ("flash", "reranker")):
+        for mode, service in (("comfyui", "llm"), ("comfyui", "embedding"), ("models", "comfyui")):
             with self.subTest(mode=mode, service=service):
                 result = self.deploy(mode, service)
                 self.assertNotEqual(result.returncode, 0)
@@ -162,7 +154,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
             self.assertFalse({"up", "pull", "build", "run", "stop"}.intersection(call), call)
 
     def test_selected_deploy_validates_active_workloads(self) -> None:
-        for mode, service in (("comfyui", "comfyui"), ("models", "llm"), ("models", "reranker"), ("flash", "flash")):
+        for mode, service in (("comfyui", "comfyui"), ("models", "llm"), ("models", "reranker")):
             with self.subTest(mode=mode, service=service):
                 result = self.deploy(mode, service)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -225,7 +217,6 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         stops = [call for call in calls if "stop" in call]
         self.assertEqual(stops, [
             ["compose", "--profile", "comfyui", "stop", "comfyui"],
-            ["compose", "--profile", "flash", "stop", "flash"],
         ])
 
     def test_additional_runtime_is_deployed_and_discovered_without_hf_download(self) -> None:
@@ -290,19 +281,18 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         self.assertIn("OK   dgx-spark/decision", result.stdout)
 
     def test_build_and_model_download_follow_the_selected_mode(self) -> None:
-        for mode, service, other in (("comfyui", "comfyui", "models"), ("models", "llm", "comfyui"),
-                                    ("flash", "flash", "models")):
+        for mode, service, other in (("comfyui", "comfyui", "models"), ("models", "llm", "comfyui")):
             with self.subTest(mode=mode):
                 self.calls.unlink(missing_ok=True)
                 result = self.deploy(mode, service, DRY_RUN="false", SKIP_PULL="false", COMPOSE_PROFILES=other)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-                self.assertEqual(sum("build" in call for call in calls), int(mode in {"comfyui", "flash"}))
-                self.assertEqual(sum("run" in call for call in calls), {"comfyui": 0, "models": 1, "flash": 2}[mode])
+                self.assertEqual(sum("build" in call for call in calls), int(mode == "comfyui"))
+                self.assertEqual(sum("run" in call for call in calls), {"comfyui": 0, "models": 1}[mode])
                 self.assertEqual(calls[-1], ["compose", "--profile", mode, "up", "-d", service])
 
     def test_health_checks_only_the_selected_workload_mode(self) -> None:
-        for mode, other in (("comfyui", "models"), ("models", "comfyui"), ("flash", "models")):
+        for mode, other in (("comfyui", "models"), ("models", "comfyui")):
             with self.subTest(mode=mode):
                 self.http_calls.unlink(missing_ok=True)
                 (self.spark / ".env").write_text(f"SPARK_MODE={mode}\n")
@@ -315,59 +305,44 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
                 urls = self.http_calls.read_text().splitlines()
                 expected = ["http://127.0.0.1:8188/system_stats"] if mode == "comfyui" else [
                     f"http://127.0.0.1:{port}/{path}"
-                    for port in ((8000,) if mode == "flash" else (8000, 8001, 8002)) for path in ("metrics",)
+                    for port in (8000, 8001, 8002) for path in ("metrics",)
                 ]
                 self.assertEqual(urls, expected)
 
-    def test_flash_switch_and_return_preserve_models_and_select_metrics(self) -> None:
+    def test_switching_modes_preserves_model_settings_and_selects_metrics(self) -> None:
         self.add_model()
         original = "LLM_MODEL=example/original\nLLM_MAX_MODEL_LEN=131072\nVLLM_IMAGE=example/vllm:v1\n"
-        (self.spark / ".env").write_text("SPARK_MODE=models\n" + original)
-        for target in ("flash", "models"):
+        (self.spark / ".env").write_text(
+            f"SPARK_MODE=models\nCOMFYUI_DATA_PATH={self.root}/data\n" + original)
+        for target in ("comfyui", "models"):
             with self.subTest(target=target):
                 self.calls.unlink(missing_ok=True)
                 result = self.run_script("switch-mode.sh", target, DRY_RUN="false", HEALTH_WAIT_SECONDS="0")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 settings = (self.spark / ".env").read_text()
-                self.assertIn(original, settings)
+                for line in original.splitlines():
+                    self.assertIn(line + "\n", settings)
                 self.assertIn(f"SPARK_MODE={target}\n", settings)
                 calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
                 snapshots = [call[-1] for call in calls if "run" in call and "-c" in call]
-                self.assertEqual(snapshots, ["example/flash"] if target == "flash" else
+                self.assertEqual(snapshots, [] if target == "comfyui" else
                                  ["example/llm", "example/embedding", "example/reranker"])
-                stop_calls = [call for call in calls if "stop" in call]
-                for call in stop_calls:
-                    self.assertNotEqual(call[call.index("--profile") + 1], target)
-                last_download = max(i for i, call in enumerate(calls) if "run" in call)
+                last_preparation = max(i for i, call in enumerate(calls) if {"run", "build"}.intersection(call))
                 first_stop = min(i for i, call in enumerate(calls) if "stop" in call)
-                self.assertLess(last_download, first_stop)
+                self.assertLess(last_preparation, first_stop)
                 self.assertEqual(calls[first_stop][calls[first_stop].index("stop") + 1:],
-                                 ["llm", "embedding", "reranker", "decision"] if target == "flash" else ["comfyui"])
+                                 ["llm", "embedding", "reranker", "decision"] if target == "comfyui" else ["comfyui"])
                 targets = json.loads((self.spark / "grafana/model-targets.json").read_text())
                 self.assertEqual([item["labels"]["service"] for item in targets],
-                                 ["flash"] if target == "flash" else ["llm", "embedding", "reranker", "decision"])
-                if target == "flash":
-                    self.assertEqual(targets[0]["labels"]["job"], "vllm")
+                                 [] if target == "comfyui" else ["llm", "embedding", "reranker", "decision"])
 
-    def test_flash_download_failure_keeps_models_running(self) -> None:
-        (self.spark / ".env").write_text("SPARK_MODE=models\n")
-        result = self.run_script("switch-mode.sh", "flash", DRY_RUN="false", TEST_FAIL_DOWNLOAD="true")
+    def test_model_download_failure_keeps_current_mode_running(self) -> None:
+        (self.spark / ".env").write_text(f"SPARK_MODE=comfyui\nCOMFYUI_DATA_PATH={self.root}/data\n")
+        result = self.run_script("switch-mode.sh", "models", DRY_RUN="false", TEST_FAIL_DOWNLOAD="true")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SPARK_MODE=models", (self.spark / ".env").read_text())
+        self.assertIn("SPARK_MODE=comfyui", (self.spark / ".env").read_text())
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.assertFalse(any("stop" in call or "up" in call for call in calls))
-
-    def test_failed_flash_switch_restores_models_and_metrics(self) -> None:
-        (self.spark / ".env").write_text("SPARK_MODE=models\n")
-        result = self.run_script("switch-mode.sh", "flash", DRY_RUN="false", HEALTH_WAIT_SECONDS="0", TEST_FAIL_HEALTH="flash")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("restoring models", result.stderr)
-        self.assertIn("SPARK_MODE=models", (self.spark / ".env").read_text())
-        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertIn(["compose", "--profile", "flash", "stop", "flash"], calls)
-        self.assertIn(["compose", "--profile", "models", "up", "-d"], calls)
-        targets = json.loads((self.spark / "grafana/model-targets.json").read_text())
-        self.assertEqual([item["labels"]["service"] for item in targets], ["llm", "embedding", "reranker"])
 
     def test_comfyui_clears_model_metrics_targets(self) -> None:
         result = self.deploy("comfyui", "comfyui", DRY_RUN="false")
@@ -384,42 +359,35 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         targets = json.loads((self.spark / "api/model-targets.json").read_text())
         self.assertEqual([target["service"] for target in targets], ["llm", "embedding", "reranker", "decision"])
         self.assertEqual(targets[-1]["url"], "http://decision:9000/v1/models")
-        result = self.deploy("flash", "flash", DRY_RUN="false")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        targets = json.loads((self.spark / "api/model-targets.json").read_text())
-        self.assertEqual(targets, [{"service": "flash", "url": "http://flash:8000/v1/models", "kind": "chat"}])
 
-    def test_flash_context_must_fit_the_bounded_pool(self) -> None:
-        (self.spark / ".env").write_text("SPARK_MODE=flash\nFLASH_MAX_MODEL_LEN=262145\n")
+    def test_removed_mode_stops_before_any_container_changes(self) -> None:
+        (self.spark / ".env").write_text("SPARK_MODE=flash\n")
         result = self.run_script("deploy.sh", DRY_RUN="false")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("FLASH_MAX_MODEL_LEN must be between", result.stderr)
-        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertIn("SPARK_MODE must be comfyui or models", result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
         self.assertFalse(any("stop" in call or "up" in call for call in calls))
 
-    def test_flash_prepares_pinned_snapshot_and_runtime_before_stopping_other_modes(self) -> None:
+    def test_pinned_model_and_its_draft_model_are_prepared_before_starting(self) -> None:
         revision = "a" * 40
-        self.services["flash"]["labels"]["io.dockpad.hf-revision"] = revision
+        self.services["llm"]["labels"].update({"io.dockpad.hf-revision": revision,
+                                               "io.dockpad.hf-draft-model": "example/draft"})
         self.config.write_text(json.dumps({"services": self.services}))
-        result = self.deploy("flash", "flash", DRY_RUN="false")
+        result = self.deploy("models", "llm", DRY_RUN="false", SKIP_PULL="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        download = next(call for call in calls if "-c" in call)
-        self.assertEqual(download[-2:], ["example/flash", revision])
-        prepare = next(call for call in calls if "--prepare-only" in call)
-        build = next(call for call in calls if "build" in call)
-        first_stop = next(i for i, call in enumerate(calls) if "stop" in call)
-        self.assertLess(calls.index(build), calls.index(download))
-        self.assertLess(calls.index(download), calls.index(prepare))
-        self.assertLess(calls.index(prepare), first_stop)
+        downloads = [call for call in calls if "-c" in call]
+        self.assertEqual(downloads[0][-2:], ["example/llm", revision])
+        self.assertEqual(downloads[1][-1], "example/draft")
+        self.assertEqual(len(downloads), 2)
+        self.assertLess(calls.index(downloads[1]), next(i for i, call in enumerate(calls) if "up" in call))
 
-    def test_flash_build_failure_does_not_stop_current_mode(self) -> None:
-        (self.spark / ".env").write_text("SPARK_MODE=models\n")
-        result = self.run_script("switch-mode.sh", "flash", DRY_RUN="false", TEST_FAIL_BUILD="true")
+    def test_invalid_draft_model_is_rejected_before_starting(self) -> None:
+        self.services["llm"]["labels"]["io.dockpad.hf-draft-model"] = "missing-owner"
+        self.config.write_text(json.dumps({"services": self.services}))
+        result = self.deploy("models", "llm", DRY_RUN="false")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SPARK_MODE=models", (self.spark / ".env").read_text())
-        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertFalse(any("stop" in call or "up" in call for call in calls))
+        self.assertIn("llm: invalid Hugging Face model ID", result.stderr)
 
     def test_service_list_includes_stopped_containers(self) -> None:
         (self.spark / ".env").write_text("SPARK_MODE=comfyui\n")

@@ -83,7 +83,8 @@ class SparkConfigTests(unittest.TestCase):
 
         self.assertEqual(environment["SPARK_MODE"], "models")
         self.assertRegex(environment["VLLM_IMAGE"], r":v[0-9]+\.[0-9]+\.[0-9]+$")
-        self.assertIn("Qwen3.6", environment["LLM_MODEL"])
+        self.assertIn("gemma-4-31B", environment["LLM_MODEL"])
+        self.assertIn("gemma-4-31B", environment["LLM_DRAFT_MODEL"])
         self.assertIn("Qwen3-", environment["EMBEDDING_MODEL"])
         self.assertIn("Qwen3-", environment["RERANKER_MODEL"])
         for key in ("LLM_REVISION", "EMBEDDING_REVISION", "RERANKER_REVISION"):
@@ -118,7 +119,7 @@ class SparkConfigTests(unittest.TestCase):
         self.assertIn('prometheus.exporter.unix "spark"', config)
         self.assertIn('prometheus.exporter.blackbox "comfyui"', config)
         self.assertIn('source_labels = ["mode"]', config)
-        self.assertIn('regex         = "models|flash"', config)
+        self.assertIn('regex         = "models"', config)
         self.assertIn('replacement  = "comfyui"', config)
         self.assertIn('SPARK_MODE: ${SPARK_MODE:-models}', compose)
         self.assertIn('discovery.file "models"', config)

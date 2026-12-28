@@ -14,7 +14,7 @@ if [[ -f .env ]]; then
 fi
 
 SPARK_MODE="${SPARK_MODE:-models}"
-[[ "$SPARK_MODE" == comfyui || "$SPARK_MODE" == models || "$SPARK_MODE" == flash ]] || { echo "SPARK_MODE must be comfyui, models or flash" >&2; exit 1; }
+[[ "$SPARK_MODE" == comfyui || "$SPARK_MODE" == models ]] || { echo "SPARK_MODE must be comfyui or models" >&2; exit 1; }
 
 failed=false
 wait_seconds="${HEALTH_WAIT_SECONDS:-0}"
@@ -64,7 +64,7 @@ if [[ "$SPARK_MODE" == comfyui ]]; then
 fi
 
 model_target_count=0
-if [[ "$SPARK_MODE" == models || "$SPARK_MODE" == flash ]]; then
+if [[ "$SPARK_MODE" == models ]]; then
   probes="$(python3 -B scripts/services.py probes "$SPARK_MODE")"
   while IFS=$'\t' read -r service url; do
     [[ -n "$service" ]] || continue
@@ -118,7 +118,6 @@ import os
 import urllib.request
 
 mode = os.environ["SPARK_MODE"]
-mode = "models" if mode == "flash" else mode
 active = ("node", "dcgm", mode)
 inactive = "models" if mode == "comfyui" else "comfyui"
 for component in active:

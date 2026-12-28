@@ -14,7 +14,7 @@ if [[ -f .env ]]; then
 fi
 
 SPARK_MODE="${SPARK_MODE:-models}"
-[[ "$SPARK_MODE" == comfyui || "$SPARK_MODE" == models || "$SPARK_MODE" == flash ]] || { echo "SPARK_MODE must be comfyui, models or flash." >&2; exit 1; }
+[[ "$SPARK_MODE" == comfyui || "$SPARK_MODE" == models ]] || { echo "SPARK_MODE must be comfyui or models." >&2; exit 1; }
 
 compose=(docker compose --profile "$SPARK_MODE")
 if [[ -s .env.grafana ]]; then
