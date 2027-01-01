@@ -19,7 +19,7 @@ gh pr view <number> --json number,state,isDraft,baseRefName,headRefName,headRefO
 gh repo view <owner>/<repo> --json owner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge
 ```
 
-- base 저장소의 소유자로 merge 권한을 판단한다. 내 소유가 아닌 저장소에서 이 PR의 merge 허락이 없으면 준비 상태를 보고하고 멈춘다.
+- Git Workflow의 관리 범위에 base 저장소가 포함되는지 확인한다. 범위 밖이거나 확인할 수 없으면 이 PR에 명시적 허락이 있어야 merge한다. 허락이 없으면 준비 상태를 보고하고 멈춘다.
 - draft이거나 `mergeable`이 `CONFLICTING`이면 merge하지 않는다. 요청 범위에서 원인을 해결한 뒤 다시 조회한다.
 - 조회한 `headRefOid`를 이후 단계의 기준 커밋으로 사용한다.
 
