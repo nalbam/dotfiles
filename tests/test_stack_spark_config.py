@@ -83,17 +83,14 @@ class SparkConfigTests(unittest.TestCase):
 
         self.assertEqual(environment["SPARK_MODE"], "models")
         self.assertRegex(environment["VLLM_IMAGE"], r":v[0-9]+\.[0-9]+\.[0-9]+$")
-        self.assertIn("gemma-4-31B", environment["LLM_MODEL"])
-        self.assertIn("gemma-4-31B", environment["LLM_DRAFT_MODEL"])
-        self.assertIn("Qwen3-", environment["EMBEDDING_MODEL"])
-        self.assertIn("Qwen3-", environment["RERANKER_MODEL"])
-        for key in ("LLM_REVISION", "EMBEDDING_REVISION", "RERANKER_REVISION"):
+        self.assertIn("Qwen4-35B-A3B", environment["LLM_MODEL"])
+        for key in ("LLM_REVISION", "LLM_DRAFT_MODEL", "EMBEDDING_MODEL", "RERANKER_MODEL"):
             self.assertNotIn(key, environment)
         self.assertNotIn("--revision", compose)
         self.assertNotIn("--tokenizer-revision", compose)
         self.assertIn('HF_HUB_OFFLINE: "1"', compose)
         self.assertIn('TRANSFORMERS_OFFLINE: "1"', compose)
-        self.assertEqual(compose.count("profiles: [models]"), 3)
+        self.assertEqual(compose.count("profiles: [models]"), 1)
         deployment = (SPARK / "scripts" / "deploy.sh").read_text()
         self.assertNotIn("@sha256:", deployment)
 

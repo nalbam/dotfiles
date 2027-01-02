@@ -34,7 +34,7 @@ def load_services() -> dict:
         if health.get("disable") or not health.get("test") or health["test"][0] == "NONE":
             raise ValueError(f"{name}: model services require a Compose healthcheck")
         labels = service.get("labels", {})
-        for key in ("hf-model", "hf-draft-model"):
+        for key in ("hf-model", "hf-adapter-model"):
             model = labels.get(PREFIX + key)
             if model and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", model):
                 raise ValueError(f"{name}: invalid Hugging Face model ID")
@@ -145,8 +145,8 @@ def main() -> None:
             labels = service.get("labels", {})
             if model := labels.get(PREFIX + "hf-model"):
                 print(f"{name}\t{model}\t{labels.get(PREFIX + 'hf-revision', '')}")
-            if draft := labels.get(PREFIX + "hf-draft-model"):
-                print(f"{name}\t{draft}\t")
+            if adapter := labels.get(PREFIX + "hf-adapter-model"):
+                print(f"{name}\t{adapter}\t")
     elif args.action == "probes":
         for name, service in mode_services(services, args.mode).items():
             if PREFIX + "metrics-port" in service.get("labels", {}):

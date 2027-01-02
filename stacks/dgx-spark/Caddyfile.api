@@ -17,19 +17,6 @@
 			}
 		}
 
-		handle /v1/embeddings {
-			reverse_proxy 127.0.0.1:8001 {
-				header_up -Authorization
-			}
-		}
-
-		@reranker path /v1/rerank /v1/score
-		handle @reranker {
-			reverse_proxy 127.0.0.1:8002 {
-				header_up -Authorization
-			}
-		}
-
 		handle {
 			reverse_proxy 127.0.0.1:8000 {
 				header_up -Authorization

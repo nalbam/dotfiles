@@ -21,10 +21,11 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-# The parsers, draft model and served name in Compose belong to the default model, so an
-# older pin without its draft model would start a mismatched combination.
-if [[ -n "${LLM_MODEL:-}" && -z "${LLM_DRAFT_MODEL:-}" ]]; then
-  echo ".env pins LLM_MODEL=$LLM_MODEL without LLM_DRAFT_MODEL. Remove LLM_MODEL to use the default model, or set the matching LLM_DRAFT_MODEL and LLM_SERVED_NAME." >&2
+# The parsers and speculative decoding in Compose belong to the default Qwen4 model, whose
+# draft layer is part of the checkpoint. A pin with a separate draft model, or without a
+# served name, was written for an earlier default and would start a mismatched combination.
+if [[ -n "${LLM_DRAFT_MODEL:-}" || ( -n "${LLM_MODEL:-}" && -z "${LLM_SERVED_NAME:-}" ) ]]; then
+  echo ".env pins a model of an earlier stack (LLM_MODEL=${LLM_MODEL:-}). Remove LLM_MODEL, LLM_DRAFT_MODEL and LLM_SERVED_NAME to use the default model, or set LLM_MODEL and LLM_SERVED_NAME to a Qwen4 checkpoint and remove LLM_DRAFT_MODEL." >&2
   exit 1
 fi
 
@@ -36,18 +37,16 @@ COMFYUI_VERSION="${COMFYUI_VERSION:-v0.50.0}"
 NGC_PYTORCH_IMAGE="${NGC_PYTORCH_IMAGE:-nvcr.io/nvidia/pytorch:25.11-py3}"
 COMFYUI_DATA_PATH="${COMFYUI_DATA_PATH:-$HOME/.local/share/comfyui}"
 VLLM_IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}"
-LLM_MODEL="${LLM_MODEL:-RedHatAI/gemma-4-31B-it-NVFP4}"
-LLM_DRAFT_MODEL="${LLM_DRAFT_MODEL:-google/gemma-4-31B-it-assistant}"
-LLM_SERVED_NAME="${LLM_SERVED_NAME:-gemma-4-31b}"
+LLM_MODEL="${LLM_MODEL:-RedHatAI/Qwen4-35B-A3B-NVFP4}"
+LLM_ADAPTER_MODEL="${LLM_ADAPTER_MODEL:-LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA}"
+LLM_SERVED_NAME="${LLM_SERVED_NAME:-qwen4-35b-a3b}"
 LLM_MAX_MODEL_LEN="${LLM_MAX_MODEL_LEN:-262144}"
-EMBEDDING_MODEL="${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-4B}"
-RERANKER_MODEL="${RERANKER_MODEL:-Qwen/Qwen3-Reranker-0.6B}"
 
 [[ "$TAILSCALE_IP" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid Tailscale IPv4: $TAILSCALE_IP" >&2; exit 1; }
 [[ "$SPARK_MODE" == comfyui || "$SPARK_MODE" == models ]] || { echo "SPARK_MODE must be comfyui or models." >&2; exit 1; }
 [[ "$LLM_MAX_MODEL_LEN" =~ ^[0-9]+$ ]] || { echo "LLM_MAX_MODEL_LEN must be an integer." >&2; exit 1; }
 [[ "$COMFYUI_DATA_PATH" =~ ^/[a-zA-Z0-9._/-]+$ ]] || { echo "invalid COMFYUI_DATA_PATH: $COMFYUI_DATA_PATH" >&2; exit 1; }
-for value in "$COMFYUI_IMAGE" "$COMFYUI_VERSION" "$NGC_PYTORCH_IMAGE" "$VLLM_IMAGE" "$LLM_MODEL" "$LLM_DRAFT_MODEL" "$LLM_SERVED_NAME" "$EMBEDDING_MODEL" "$RERANKER_MODEL"; do
+for value in "$COMFYUI_IMAGE" "$COMFYUI_VERSION" "$NGC_PYTORCH_IMAGE" "$VLLM_IMAGE" "$LLM_MODEL" "$LLM_ADAPTER_MODEL" "$LLM_SERVED_NAME"; do
   [[ "$value" != *$'\n'* && "$value" != *' '* ]] || { echo "model settings must not contain whitespace." >&2; exit 1; }
 done
 
@@ -66,11 +65,9 @@ printf '%s\n' \
   "COMFYUI_DATA_PATH=$COMFYUI_DATA_PATH" \
   "VLLM_IMAGE=$VLLM_IMAGE" \
   "LLM_MODEL=$LLM_MODEL" \
-  "LLM_DRAFT_MODEL=$LLM_DRAFT_MODEL" \
+  "LLM_ADAPTER_MODEL=$LLM_ADAPTER_MODEL" \
   "LLM_SERVED_NAME=$LLM_SERVED_NAME" \
-  "LLM_MAX_MODEL_LEN=$LLM_MAX_MODEL_LEN" \
-  "EMBEDDING_MODEL=$EMBEDDING_MODEL" \
-  "RERANKER_MODEL=$RERANKER_MODEL" > "$temporary"
+  "LLM_MAX_MODEL_LEN=$LLM_MAX_MODEL_LEN" > "$temporary"
 if [[ -f .env ]]; then
   python3 -B - "$temporary" <<'PY'
 import sys
@@ -177,7 +174,8 @@ for inactive_mode in models comfyui; do
   [[ "$inactive_mode" == "$SPARK_MODE" ]] || scripts/compose.sh stop-mode "$inactive_mode"
 done
 
-up_args=(up -d)
+# A service removed from Compose would otherwise keep running and hold shared GPU memory.
+up_args=(up -d --remove-orphans)
 if [[ "${FORCE_RECREATE:-false}" == true ]]; then
   up_args+=(--force-recreate)
 fi
