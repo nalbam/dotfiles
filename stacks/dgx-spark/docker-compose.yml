@@ -141,8 +141,6 @@ services:
       - qwen4
       - --reasoning-parser
       - qwen4
-      - --default-chat-template-kwargs
-      - '{"reasoning_effort":"low"}'
       - --override-generation-config
       - '{"temperature":0.7,"top_p":0.8,"top_k":20}'
       - --speculative-config

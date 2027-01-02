@@ -109,8 +109,9 @@ Qwen4 원본은 한국어 답변에 중국어·일본어 등 다른 문자를 �
 
 요청할 때 확인할 내용:
 
-- **추론 수준:** 기본값은 `low`다. 요청의 `reasoning_effort`에 `none`, `low`, `high`, `xhigh`를 지정한다.
-  `minimal`과 `medium`은 HTTP 400을 반환한다. `max_tokens`에 추론과 답변을 모두 담을 여유를 둔다.
+- **추론 수준:** 기본값은 모델의 기본값인 `high`다. 요청의 `reasoning_effort`에 `none`, `low`, `high`, `xhigh`를
+  지정한다. 짧은 응답 시간이 중요하면 `low`를 쓴다. `minimal`과 `medium`은 HTTP 400을 반환한다.
+  `chat_template_kwargs.enable_thinking=false`로도 끌 수 있다. `max_tokens`에 추론과 답변을 모두 담을 여유를 둔다.
 - **샘플링:** 기본값은 temperature 0.7, top_p 0.8, top_k 20이다. Temperature를 1.0으로 올리면 다른 문자가
   드물게 다시 섞인다.
 

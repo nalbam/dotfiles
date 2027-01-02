@@ -197,7 +197,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.assertEqual(sum("run" in call for call in calls), 3)
         self.assertFalse(any("build" in call for call in calls))
-        self.assertEqual(calls[-1], ["compose", "--profile", "models", "up", "-d"])
+        self.assertEqual(calls[-1], ["compose", "--profile", "models", "up", "-d", "--remove-orphans"])
 
     def test_model_without_healthcheck_is_rejected_before_starting(self) -> None:
         self.add_model()
@@ -225,7 +225,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.assertFalse(any("run" in call for call in calls))
-        self.assertEqual(calls[-1], ["compose", "--profile", "models", "up", "-d", "decision"])
+        self.assertEqual(calls[-1], ["compose", "--profile", "models", "up", "-d", "--remove-orphans", "decision"])
         targets = json.loads((self.spark / "grafana/model-targets.json").read_text())
         self.assertEqual(targets[-1], {
             "targets": ["decision:9000"],
@@ -277,7 +277,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         self.assertIn("restoring models", result.stderr)
         self.assertIn("SPARK_MODE=models", (self.spark / ".env").read_text())
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertIn(["compose", "--profile", "models", "up", "-d"], calls)
+        self.assertIn(["compose", "--profile", "models", "up", "-d", "--remove-orphans"], calls)
         self.assertIn("OK   dgx-spark/decision", result.stdout)
 
     def test_build_and_model_download_follow_the_selected_mode(self) -> None:
@@ -289,7 +289,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
                 calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
                 self.assertEqual(sum("build" in call for call in calls), int(mode == "comfyui"))
                 self.assertEqual(sum("run" in call for call in calls), {"comfyui": 0, "models": 1}[mode])
-                self.assertEqual(calls[-1], ["compose", "--profile", mode, "up", "-d", service])
+                self.assertEqual(calls[-1], ["compose", "--profile", mode, "up", "-d", "--remove-orphans", service])
 
     def test_health_checks_only_the_selected_workload_mode(self) -> None:
         for mode, other in (("comfyui", "models"), ("models", "comfyui")):

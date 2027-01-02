@@ -174,7 +174,8 @@ for inactive_mode in models comfyui; do
   [[ "$inactive_mode" == "$SPARK_MODE" ]] || scripts/compose.sh stop-mode "$inactive_mode"
 done
 
-up_args=(up -d)
+# A service removed from Compose would otherwise keep running and hold shared GPU memory.
+up_args=(up -d --remove-orphans)
 if [[ "${FORCE_RECREATE:-false}" == true ]]; then
   up_args+=(--force-recreate)
 fi
