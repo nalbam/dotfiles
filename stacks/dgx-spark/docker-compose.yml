@@ -92,123 +92,67 @@ services:
   llm:
     <<: *vllm-common
     profiles: [models]
+    # GB10 performance cores (Cortex-X925); the efficiency cores add scheduling jitter.
+    cpuset: 5-9,15-19
     labels:
-      io.dockpad.hf-model: ${LLM_MODEL:-RedHatAI/gemma-4-31B-it-NVFP4}
-      io.dockpad.hf-draft-model: ${LLM_DRAFT_MODEL:-google/gemma-4-31B-it-assistant}
+      io.dockpad.hf-model: ${LLM_MODEL:-RedHatAI/Qwen4-35B-A3B-NVFP4}
+      io.dockpad.hf-adapter-model: ${LLM_ADAPTER_MODEL:-LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA}
       io.dockpad.metrics-port: "8000"
       io.dockpad.api-kind: chat
-    environment:
-      HF_HUB_DISABLE_TELEMETRY: "1"
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-      VLLM_USE_V2_MODEL_RUNNER: "1"
+    volumes:
+      - ${HOME}/.cache/huggingface:/root/.cache/huggingface
+      - ./serve:/opt/dockpad/serve:ro
+      # Compiled kernels and autotune results; without them every recreate compiles again.
+      - ${HOME}/.cache/dgx-spark-vllm/vllm:/root/.cache/vllm
+      - ${HOME}/.cache/dgx-spark-vllm/flashinfer:/root/.cache/flashinfer
     ports:
       - 127.0.0.1:8000:8000
       - ${TAILSCALE_IP:?TAILSCALE_IP is required}:8000:8000
     command:
-      - vllm
-      - serve
-      - ${LLM_MODEL:-RedHatAI/gemma-4-31B-it-NVFP4}
+      - python3
+      - -B
+      - /opt/dockpad/serve/llm.py
+      - ${LLM_MODEL:-RedHatAI/Qwen4-35B-A3B-NVFP4}
+      - ${LLM_ADAPTER_MODEL:-LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA}
       - --port
       - "8000"
       - --served-model-name
-      - ${LLM_SERVED_NAME:-gemma-4-31b}
+      - ${LLM_SERVED_NAME:-qwen4-35b-a3b}
+      - --trust-remote-code
       - --max-model-len
       - ${LLM_MAX_MODEL_LEN:-262144}
       - --kv-cache-dtype
       - fp8
+      - --attention-config.indexer_kv_dtype
+      - fp8
       - --gpu-memory-utilization
-      - "0.50"
+      - "0.60"
+      - --engram-config
+      - '{"cpu_offload":false}'
       - --max-num-seqs
       - "8"
+      - --max-num-batched-tokens
+      - "8192"
+      - --async-scheduling-depth
+      - "3"
       - --enable-prefix-caching
       - --enable-auto-tool-choice
       - --tool-call-parser
-      - gemma4
+      - qwen4
       - --reasoning-parser
-      - gemma4
+      - qwen4
       - --default-chat-template-kwargs
-      - '{"enable_thinking":false}'
+      - '{"reasoning_effort":"low"}'
+      - --override-generation-config
+      - '{"temperature":0.7,"top_p":0.8,"top_k":20}'
       - --speculative-config
-      - '{"method":"mtp","model":"${LLM_DRAFT_MODEL:-google/gemma-4-31B-it-assistant}","num_speculative_tokens":4}'
+      - '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true,"draft_lm_head_quantization":"nvfp4","num_speculative_tokens_per_batch_size":[[1,2,3],[3,4,2],[5,8,1]]}'
     healthcheck:
       test: [CMD, curl, -fsS, http://127.0.0.1:8000/health]
       interval: 10s
       timeout: 5s
       retries: 180
       start_period: 5m
-
-  embedding:
-    <<: *vllm-common
-    profiles: [models]
-    labels:
-      io.dockpad.hf-model: ${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-4B}
-      io.dockpad.metrics-port: "8001"
-      io.dockpad.api-kind: embedding
-    depends_on:
-      llm:
-        condition: service_healthy
-    ports:
-      - 127.0.0.1:8001:8001
-      - ${TAILSCALE_IP:?TAILSCALE_IP is required}:8001:8001
-    command:
-      - vllm
-      - serve
-      - ${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-4B}
-      - --port
-      - "8001"
-      - --runner
-      - pooling
-      - --max-model-len
-      - "32768"
-      - --gpu-memory-utilization
-      - "0.13"
-      - --max-num-seqs
-      - "32"
-    healthcheck:
-      test: [CMD, curl, -fsS, http://127.0.0.1:8001/health]
-      interval: 10s
-      timeout: 5s
-      retries: 180
-      start_period: 3m
-
-  reranker:
-    <<: *vllm-common
-    profiles: [models]
-    labels:
-      io.dockpad.hf-model: ${RERANKER_MODEL:-Qwen/Qwen3-Reranker-0.6B}
-      io.dockpad.metrics-port: "8002"
-      io.dockpad.api-kind: reranker
-    depends_on:
-      embedding:
-        condition: service_healthy
-    ports:
-      - 127.0.0.1:8002:8002
-      - ${TAILSCALE_IP:?TAILSCALE_IP is required}:8002:8002
-    command:
-      - vllm
-      - serve
-      - ${RERANKER_MODEL:-Qwen/Qwen3-Reranker-0.6B}
-      - --port
-      - "8002"
-      - --runner
-      - pooling
-      - --max-model-len
-      - "32768"
-      - --gpu-memory-utilization
-      - "0.06"
-      - --max-num-seqs
-      - "32"
-      - --hf-overrides
-      - '{"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
-      - --chat-template
-      - examples/pooling/score/template/qwen3_reranker.jinja
-    healthcheck:
-      test: [CMD, curl, -fsS, http://127.0.0.1:8002/health]
-      interval: 10s
-      timeout: 5s
-      retries: 180
-      start_period: 2m
 
   dcgm-exporter:
     profiles: [monitoring]

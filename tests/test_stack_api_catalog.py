@@ -88,11 +88,11 @@ class CatalogTests(unittest.TestCase):
 
     def test_mode_updates_are_visible_without_restarting_the_catalog(self) -> None:
         self.assertEqual(len(self.get()[1]["data"]), 3)
-        self.backends[0].payload["data"][0]["id"] = "gemma-4-31b"
+        self.backends[0].payload["data"][0]["id"] = "qwen4-35b-a3b"
         self.write_targets([{**self.targets[0], "service": "chat"}])
         status, data = self.get()
         self.assertEqual(status, 200)
-        self.assertEqual([model["id"] for model in data["data"]], ["gemma-4-31b"])
+        self.assertEqual([model["id"] for model in data["data"]], ["qwen4-35b-a3b"])
         self.assertEqual(data["data"][0]["service"], "chat")
         self.write_targets([])
         self.assertEqual(self.get(), (200, {"object": "list", "data": []}))

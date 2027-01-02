@@ -311,7 +311,7 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
 
     def test_switching_modes_preserves_model_settings_and_selects_metrics(self) -> None:
         self.add_model()
-        original = "LLM_MODEL=example/original\nLLM_DRAFT_MODEL=example/draft\nLLM_MAX_MODEL_LEN=131072\nVLLM_IMAGE=example/vllm:v1\n"
+        original = "LLM_MODEL=example/original\nLLM_SERVED_NAME=example\nLLM_MAX_MODEL_LEN=131072\nVLLM_IMAGE=example/vllm:v1\n"
         (self.spark / ".env").write_text(
             f"SPARK_MODE=models\nCOMFYUI_DATA_PATH={self.root}/data\n" + original)
         for target in ("comfyui", "models"):
@@ -368,41 +368,44 @@ elif "run" in args and os.environ.get("TEST_FAIL_DOWNLOAD") == "true":
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
         self.assertFalse(any("stop" in call or "up" in call for call in calls))
 
-    def test_pinned_model_and_its_draft_model_are_prepared_before_starting(self) -> None:
+    def test_pinned_model_and_its_adapter_are_prepared_before_starting(self) -> None:
         revision = "a" * 40
         self.services["llm"]["labels"].update({"io.dockpad.hf-revision": revision,
-                                               "io.dockpad.hf-draft-model": "example/draft"})
+                                               "io.dockpad.hf-adapter-model": "example/adapter"})
         self.config.write_text(json.dumps({"services": self.services}))
         result = self.deploy("models", "llm", DRY_RUN="false", SKIP_PULL="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         downloads = [call for call in calls if "-c" in call]
         self.assertEqual(downloads[0][-2:], ["example/llm", revision])
-        self.assertEqual(downloads[1][-1], "example/draft")
+        self.assertEqual(downloads[1][-1], "example/adapter")
         self.assertEqual(len(downloads), 2)
         self.assertLess(calls.index(downloads[1]), next(i for i, call in enumerate(calls) if "up" in call))
 
-    def test_model_pin_without_its_draft_model_stops_before_any_container_changes(self) -> None:
-        settings = "SPARK_MODE=models\nLLM_MODEL=example/older\n"
-        (self.spark / ".env").write_text(settings)
-        result = self.run_script("deploy.sh", DRY_RUN="false")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pins LLM_MODEL=example/older without LLM_DRAFT_MODEL", result.stderr)
-        self.assertEqual((self.spark / ".env").read_text(), settings)
-        calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
-        self.assertFalse(any("stop" in call or "up" in call for call in calls))
+    def test_model_pin_of_an_earlier_stack_stops_before_any_container_changes(self) -> None:
+        for pin in ("LLM_MODEL=example/older\n",
+                    "LLM_MODEL=example/older\nLLM_DRAFT_MODEL=example/draft\nLLM_SERVED_NAME=older\n"):
+            with self.subTest(pin=pin):
+                settings = "SPARK_MODE=models\n" + pin
+                (self.spark / ".env").write_text(settings)
+                result = self.run_script("deploy.sh", DRY_RUN="false")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("earlier stack (LLM_MODEL=example/older)", result.stderr)
+                self.assertEqual((self.spark / ".env").read_text(), settings)
+                calls = [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
+                self.assertFalse(any("stop" in call or "up" in call for call in calls))
 
-    def test_draft_model_is_prepared_when_the_runtime_provides_the_main_model(self) -> None:
+    def test_adapter_is_prepared_when_the_runtime_provides_the_main_model(self) -> None:
         del self.services["llm"]["labels"]["io.dockpad.hf-model"]
-        self.services["llm"]["labels"]["io.dockpad.hf-draft-model"] = "example/draft"
+        self.services["llm"]["labels"]["io.dockpad.hf-adapter-model"] = "example/adapter"
         self.config.write_text(json.dumps({"services": self.services}))
         result = self.deploy("models", "llm", DRY_RUN="false", SKIP_PULL="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertEqual([call[-1] for call in calls if "-c" in call], ["example/draft"])
+        self.assertEqual([call[-1] for call in calls if "-c" in call], ["example/adapter"])
 
-    def test_invalid_draft_model_is_rejected_before_starting(self) -> None:
-        self.services["llm"]["labels"]["io.dockpad.hf-draft-model"] = "missing-owner"
+    def test_invalid_adapter_is_rejected_before_starting(self) -> None:
+        self.services["llm"]["labels"]["io.dockpad.hf-adapter-model"] = "missing-owner"
         self.config.write_text(json.dumps({"services": self.services}))
         result = self.deploy("models", "llm", DRY_RUN="false")
         self.assertNotEqual(result.returncode, 0)

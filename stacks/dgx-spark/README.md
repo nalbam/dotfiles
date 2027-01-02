@@ -42,8 +42,8 @@ Docker Compose와 user systemd로 운영한다. 운영 명령은 `dot` CLI가 �
 
 모델·image 버전은 런타임 `.env`의 pin을 유지한다. 저장소의 기본값을 바꿔도 기존 `.env` 값은
 바뀌지 않는다. 버전을 올리려면 `.env`의 해당 값을 수정한 뒤 `dot llm deploy`를 실행한다.
-`.env`에 `LLM_MODEL`만 있고 `LLM_DRAFT_MODEL`이 없으면 배포를 시작하지 않는다. `LLM_MODEL`을 지워 기본 모델을
-쓰거나, 짝이 맞는 `LLM_DRAFT_MODEL`과 `LLM_SERVED_NAME`을 함께 지정한다.
+`.env`에 이전 스택의 모델 설정이 남아 있으면 배포를 시작하지 않는다. `LLM_DRAFT_MODEL`이 있거나 `LLM_MODEL`만 있고
+`LLM_SERVED_NAME`이 없는 경우다. `LLM_MODEL`, `LLM_DRAFT_MODEL`, `LLM_SERVED_NAME`을 지우면 기본 모델을 사용한다.
 다운로드가 필요 없는 `.env` 변경(예: 컨텍스트 길이)은 `dot llm recreate`로 반영한다.
 
 ## 운영 명령
@@ -53,7 +53,7 @@ dot llm deploy                     # 복사, image·모델 준비, 배포, healt
 dot llm recreate                   # .env 변경 반영(다운로드 없음)
 dot llm mode comfyui               # models | comfyui
 dot llm status
-dot llm logs -f llm embedding
+dot llm logs -f llm
 dot llm health
 dot llm config                     # 활성 Compose 설정 출력
 dot llm restart llm                # start | stop | restart <service>
@@ -74,10 +74,10 @@ dot @<host> llm mode models
 
 | 모드 | 서비스 | 포트 |
 | --- | --- | --- |
-| `models` | `llm` (`RedHatAI/gemma-4-31B-it-NVFP4`), `embedding` (`Qwen/Qwen3-Embedding-4B`), `reranker` (`Qwen/Qwen3-Reranker-0.6B`) | `8000`, `8001`, `8002` |
+| `models` | `llm` (`RedHatAI/Qwen4-35B-A3B-NVFP4`) | `8000` |
 | `comfyui` | `comfyui` | `8188` |
 
-`models`의 세 서비스는 `vllm/vllm-openai:v0.36.0`을 사용한다. 최초 배포는 image를 받고
+`models`는 `vllm/vllm-openai:v0.36.0`을 사용한다. 최초 배포는 image를 받고
 Hugging Face snapshot을 준비한 뒤 offline 모드로 모델을 실행한다. 선택 배포는 대상과
 `depends_on` 의존 서비스의 snapshot만 준비한다.
 
@@ -91,23 +91,39 @@ Hugging Face snapshot을 준비한 뒤 offline 모드로 모델을 실행한다.
 중단될 수 있으므로 전환 전에 확인한다. `dot llm mode`는 저장소의 스택 파일을 먼저 복사한다.
 저장소 변경은 적용 전에 [검증](#검증)의 테스트로 확인한다.
 
-### Gemma 4 31B (`llm`)
+### Qwen4-35B-A3B (`llm`)
 
-vLLM이 NVFP4 가중치를 실행한다. 요청 모델 ID는 `gemma-4-31b`, API는 `http://<tailscale-ip>:8000/v1`이다.
+vLLM이 NVFP4 가중치를 실행한다. 요청 모델 ID는 `qwen4-35b-a3b`, API는 `http://<tailscale-ip>:8000/v1`이다.
+텍스트와 이미지 입력을 받는다.
 
 | 설정 | 기본값 | 설명 |
 | --- | --- | --- |
-| `LLM_MODEL` | `RedHatAI/gemma-4-31B-it-NVFP4` | Hugging Face 모델 ID |
-| `LLM_DRAFT_MODEL` | `google/gemma-4-31B-it-assistant` | MTP 추측 디코딩용 초안 모델. `LLM_MODEL`과 짝이 맞아야 한다 |
-| `LLM_SERVED_NAME` | `gemma-4-31b` | API 요청에 쓰는 모델 ID |
+| `LLM_MODEL` | `RedHatAI/Qwen4-35B-A3B-NVFP4` | Hugging Face 모델 ID. `lm_head`를 양자화하지 않은 Qwen4-35B-A3B 체크포인트여야 한다 |
+| `LLM_ADAPTER_MODEL` | `LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA` | 출력층에 병합할 LoRA |
+| `LLM_SERVED_NAME` | `qwen4-35b-a3b` | API 요청에 쓰는 모델 ID |
 | `LLM_MAX_MODEL_LEN` | 262,144 | 요청 하나의 최대 토큰(입력과 출력 합계) |
 
-- KV cache는 FP8, 동시 요청은 최대 8개다. GPU 메모리 비율은 `llm` 0.50, `embedding` 0.13, `reranker` 0.06이다.
-- Thinking은 기본 비활성화다. 요청의 `chat_template_kwargs.enable_thinking=true`로 켠다. 이때 `max_tokens`에
-  추론과 답변을 모두 담을 여유를 둔다.
-- 텍스트와 이미지 입력을 받는다.
-- 다른 계열의 모델로 바꾸려면 `docker-compose.yml`의 `--tool-call-parser`, `--reasoning-parser`,
-  `--speculative-config`도 함께 바꾼다.
+Qwen4 원본은 한국어 답변에 중국어·일본어 등 다른 문자를 섞는다. `serve/llm.py`는 시작할 때 이 현상을
+줄이는 LoRA를 `lm_head`에 병합하고 vLLM을 실행한다. 결과는 `~/.cache/huggingface/dgx-spark-merged`에 보존하며
+모델이나 LoRA의 revision이 바뀔 때만 다시 만든다.
+
+요청할 때 확인할 내용:
+
+- **추론 수준:** 기본값은 `low`다. 요청의 `reasoning_effort`에 `none`, `low`, `high`, `xhigh`를 지정한다.
+  `minimal`과 `medium`은 HTTP 400을 반환한다. `max_tokens`에 추론과 답변을 모두 담을 여유를 둔다.
+- **샘플링:** 기본값은 temperature 0.7, top_p 0.8, top_k 20이다. Temperature를 1.0으로 올리면 다른 문자가
+  드물게 다시 섞인다.
+
+GB10에 맞춘 설정과 이유:
+
+- GPU 메모리 비율은 0.60이다. CPU와 GPU가 메모리를 공유하므로 값을 올리면 모델을 읽는 동안 swap을 사용한다.
+- N-gram 테이블은 GPU 메모리에 둔다. CPU에 두면 공유 메모리를 이중으로 계산해 KV cache가 줄어든다.
+- 컨테이너는 성능 코어(`5-9,15-19`)에서만 실행한다.
+- MTP 초안은 동시 요청 1~2개에서 3토큰, 3~4개에서 2토큰, 5~8개에서 1토큰이다. 요청이 많을수록 거절된 초안의 비용이 커진다.
+- KV cache는 FP8, 동시 요청은 최대 8개다.
+- 컴파일한 kernel은 `~/.cache/dgx-spark-vllm`에 보존해 재시작 시간을 줄인다.
+
+다른 계열의 모델로 바꾸려면 `docker-compose.yml`의 `llm` 명령(병합, parser, 추측 디코딩, n-gram 설정)을 함께 바꾼다.
 
 성능 측정 도구는 `bench/`에 있다. 런타임 디렉터리로 복사하지 않으며 저장소에서 실행한다.
 
@@ -130,15 +146,13 @@ UI는 `http://<tailscale-ip>:8188`이다. `models`, `input`, `output`, `user`, `
 
 ## Tailnet 통합 API
 
-Tailscale 서비스 `llm`은 `https://llm.<tailnet>.ts.net/v1`에서 LLM·embedding·reranker를 제공한다.
+Tailscale 서비스 `llm`은 `https://llm.<tailnet>.ts.net/v1`에서 LLM을 제공한다.
 요청에는 `Authorization: Bearer <key>`가 필요하다. Key는 Spark의 `~/.config/spark-secret-key`다.
 
 | API 경로 | 대상 |
 | --- | --- |
 | `/v1/models` | 활성 모드의 통합 모델 카탈로그 |
 | `/v1/chat/completions`, 기타 LLM API | `llm:8000` |
-| `/v1/embeddings` | `embedding:8001` |
-| `/v1/rerank`, `/v1/score` | `reranker:8002` |
 
 `GET /v1/models`는 활성 모드의 모델 서버에서 목록을 읽어 합친다. OpenAI 목록 형식에 `service`,
 `capabilities`, `endpoints`를 추가한다. 모델 서버에 연결할 수 없으면 `503`, 잘못된 목록을 받으면
@@ -192,7 +206,7 @@ curl -fsS https://<host>.<tailnet>.ts.net:8443/v1/models \
 | Label | 용도 |
 | --- | --- |
 | `io.dockpad.hf-model` | 미리 다운로드할 Hugging Face `owner/model`. 생략하면 런타임이 직접 준비 |
-| `io.dockpad.hf-draft-model` | 함께 다운로드할 추측 디코딩 초안 모델 `owner/model`. 항상 최신 snapshot |
+| `io.dockpad.hf-adapter-model` | 함께 다운로드할 LoRA `owner/model`. 항상 최신 snapshot |
 | `io.dockpad.hf-revision` | 고정할 Hugging Face commit SHA. 생략하면 최신 snapshot |
 | `io.dockpad.metrics-port` | 컨테이너 내부 Prometheus 포트. loopback에도 publish해야 함 |
 | `io.dockpad.metrics-job` | Prometheus job 이름. 기본 `vllm` |
